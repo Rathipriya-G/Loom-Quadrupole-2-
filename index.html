@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1464: Loom Quadrupole</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="game-shell">
+    <div class="canvas-frame">
+      <canvas
+        id="gameCanvas"
+        width="960"
+        height="600"
+        aria-label="G1464: Loom Quadrupole game canvas"
+      ></canvas>
+
+      <section id="startScreen" class="start-screen" aria-labelledby="gameTitle">
+        <div class="start-card">
+          <p class="game-code">G1464</p>
+          <h1 id="gameTitle" class="game-title">Loom Quadrupole</h1>
+          <p class="game-subtitle">2D HTML5 Canvas Physics Puzzle</p>
+          <button id="startButton" class="start-button" type="button">
+            Start Game
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
