@@ -16,6 +16,22 @@ let currentState = GAME_STATE.START;
 let animationTime = 0;
 let lastTimestamp = 0;
 
+// Ion simulation configuration & state
+const ION_CONFIG = {
+  maxIons: 12,
+  spawnInterval: 1.6, // seconds
+  radius: 6,
+  maxSpeed: 420, // px/s
+  maxAccel: 600, // px/s^2
+  trailLength: 14,
+  spawnX: 335,
+  spawnY: 295,
+};
+
+const ions = [];
+let spawnTimer = 0;
+let ionIdCounter = 0;
+
 const PALETTE = {
   // Layered background (low contrast, desaturated)
   wallTop: "#0a0f1c",
@@ -315,10 +331,135 @@ function drawReadyOverlay() {
   ctx.fillText(GAME_TITLE, 30, 33);
 }
 
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function spawnTestIon() {
+  if (ions.length >= ION_CONFIG.maxIons) {
+    return;
+  }
+
+  const isCyan = ionIdCounter % 2 === 0;
+  ionIdCounter += 1;
+
+  // Temporary test setup: gentle rightward velocity + slight vertical spread
+  const vySpread = ((ionIdCounter % 3) - 1) * 18;
+
+  ions.push({
+    x: ION_CONFIG.spawnX,
+    y: ION_CONFIG.spawnY,
+    vx: 150,
+    vy: vySpread,
+    ax: 18, // Temporary test acceleration before quadrupole forces
+    ay: 0,
+    radius: ION_CONFIG.radius,
+    state: "active",
+    color: isCyan ? PALETTE.cyanPole : PALETTE.amberPole,
+    glow: isCyan ? PALETTE.cyanGlow : PALETTE.amberGlow,
+    trail: [],
+  });
+}
+
+function updateIons(dt) {
+  spawnTimer += dt;
+  if (spawnTimer >= ION_CONFIG.spawnInterval) {
+    spawnTimer = 0;
+    spawnTestIon();
+  }
+
+  for (let i = ions.length - 1; i >= 0; i -= 1) {
+    const ion = ions[i];
+    if (ion.state !== "active") {
+      ions.splice(i, 1);
+      continue;
+    }
+
+    // Record trail position
+    ion.trail.push({ x: ion.x, y: ion.y });
+    if (ion.trail.length > ION_CONFIG.trailLength) {
+      ion.trail.shift();
+    }
+
+    // Bounded acceleration
+    const ax = clamp(ion.ax, -ION_CONFIG.maxAccel, ION_CONFIG.maxAccel);
+    const ay = clamp(ion.ay, -ION_CONFIG.maxAccel, ION_CONFIG.maxAccel);
+
+    // Integrate velocity & clamp speed
+    ion.vx += ax * dt;
+    ion.vy += ay * dt;
+    const speed = Math.hypot(ion.vx, ion.vy);
+    if (speed > ION_CONFIG.maxSpeed) {
+      const scale = ION_CONFIG.maxSpeed / speed;
+      ion.vx *= scale;
+      ion.vy *= scale;
+    }
+
+    // Integrate position
+    ion.x += ion.vx * dt;
+    ion.y += ion.vy * dt;
+
+    // Cull ions that leave the playfield
+    if (
+      ion.x < -40 ||
+      ion.x > canvas.width + 40 ||
+      ion.y < -40 ||
+      ion.y > canvas.height + 40
+    ) {
+      ion.state = "escaped";
+      ions.splice(i, 1);
+    }
+  }
+}
+
+function drawIons() {
+  ions.forEach((ion) => {
+    if (ion.state !== "active") {
+      return;
+    }
+
+    // Subtle fading trail
+    for (let i = 0; i < ion.trail.length; i += 1) {
+      const point = ion.trail[i];
+      const alpha = ((i + 1) / ion.trail.length) * 0.35;
+      const trailRadius = ion.radius * (0.35 + 0.55 * ((i + 1) / ion.trail.length));
+      ctx.fillStyle = ion.color;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, trailRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Outer glow
+    ctx.fillStyle = ion.glow;
+    ctx.beginPath();
+    ctx.arc(ion.x, ion.y, ion.radius * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ion core
+    ctx.fillStyle = ion.color;
+    ctx.beginPath();
+    ctx.arc(ion.x, ion.y, ion.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Specular highlight
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.arc(ion.x - ion.radius * 0.3, ion.y - ion.radius * 0.3, ion.radius * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
 function render(timestamp) {
-  const delta = lastTimestamp ? timestamp - lastTimestamp : 0;
+  const rawDeltaMs = lastTimestamp ? timestamp - lastTimestamp : 0;
   lastTimestamp = timestamp;
-  animationTime += delta;
+  const dt = Math.min(rawDeltaMs / 1000, 0.05);
+  animationTime += rawDeltaMs;
+
+  if (currentState === GAME_STATE.READY) {
+    updateIons(dt);
+  }
 
   drawLoftBackground();
   drawLoomStructure();
@@ -327,6 +468,7 @@ function render(timestamp) {
   drawOutputChutes();
 
   if (currentState === GAME_STATE.READY) {
+    drawIons();
     drawReadyOverlay();
   }
 
@@ -339,6 +481,7 @@ function startGame() {
   }
   currentState = GAME_STATE.READY;
   startScreen.classList.add("is-hidden");
+  spawnTestIon();
 }
 
 function init() {
